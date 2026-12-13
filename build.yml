@@ -1,0 +1,49 @@
+name: Chaos Rings R36S
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie   # mesma base do dArkOSen
+    steps:
+      - name: Dependencias
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential cmake ninja-build pkg-config python3 \
+            zlib1g-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libgl-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+
+      - name: Baixar o motor CR1-U
+        uses: actions/checkout@v4
+        with:
+          repository: DuIslingr/CR1-U
+
+      - name: Compilar
+        run: |
+          cmake -S engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCR_GLES=ON -DSDL_UNIX_CONSOLE_BUILD=ON
+          cmake --build build
+
+      - name: Empacotar
+        run: |
+          mkdir -p out/chaosrings/android out/chaosrings/libs
+          cp build/chaosrings out/chaosrings/
+          find build -name 'libSDL3.so*' -exec cp -a {} out/chaosrings/libs/ \;
+          cat > "out/Chaos Rings.sh" <<'EOF'
+          #!/bin/bash
+          GAMEDIR="$(cd "$(dirname "$0")" && pwd)/chaosrings"
+          cd "$GAMEDIR" || exit 1
+          chmod +x ./chaosrings
+          export LD_LIBRARY_PATH="$GAMEDIR/libs:$LD_LIBRARY_PATH"
+          ./chaosrings --renderer gl > log.txt 2>&1
+          EOF
+          chmod +x "out/Chaos Rings.sh" out/chaosrings/chaosrings
+          tar -czf chaosrings-r36s.tar.gz -C out .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chaosrings-r36s
+          path: chaosrings-r36s.tar.gz
